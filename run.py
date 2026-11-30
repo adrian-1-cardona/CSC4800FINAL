@@ -14,6 +14,7 @@ import numpy as np
 from src.baseline_cnn import run_cnn_experiment
 from src.baseline_logreg import run_logreg_experiment
 from src.data_utils import load_splits
+from src.model_dinov2 import run_dinov2_experiment
 
 
 class EuroSATApp(tk.Tk):
@@ -31,7 +32,7 @@ class EuroSATApp(tk.Tk):
     def _build_ui(self) -> None:
         header = ttk.Label(
             self,
-            text="EuroSAT Land-Cover Classification (Week 1–2)",
+            text="EuroSAT Land-Cover Classification (Week 1–3)",
             font=("Helvetica", 16, "bold"),
         )
         header.pack(pady=(12, 4))
@@ -56,12 +57,19 @@ class EuroSATApp(tk.Tk):
         )
         self.cnn_btn.grid(row=0, column=1, padx=6)
 
+        self.dino_btn = ttk.Button(
+            btn_frame,
+            text="Run DINOv2 (Linear Probe)",
+            command=lambda: self._run_async(run_dinov2_experiment),
+        )
+        self.dino_btn.grid(row=0, column=2, padx=6)
+
         self.cm_btn = ttk.Button(
             btn_frame,
             text="Show Selected Confusion Matrix",
             command=self._show_selected_cm,
         )
-        self.cm_btn.grid(row=0, column=2, padx=6)
+        self.cm_btn.grid(row=0, column=3, padx=6)
 
         columns = ("model", "budget", "n_train", "macro_f1")
         self.tree = ttk.Treeview(self, columns=columns, show="headings", height=12)
@@ -101,6 +109,7 @@ class EuroSATApp(tk.Tk):
     def _set_buttons_state(self, state: str) -> None:
         self.logreg_btn.config(state=state)
         self.cnn_btn.config(state=state)
+        self.dino_btn.config(state=state)
 
     def _run_async(self, experiment_fn) -> None:
         self._set_buttons_state("disabled")
