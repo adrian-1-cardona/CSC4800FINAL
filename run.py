@@ -15,6 +15,7 @@ from src.baseline_cnn import run_cnn_experiment
 from src.baseline_logreg import run_logreg_experiment
 from src.data_utils import load_splits
 from src.model_dinov2 import run_dinov2_experiment
+from src.stress_test import run_week4_evaluation
 
 
 class EuroSATApp(tk.Tk):
@@ -23,8 +24,9 @@ class EuroSATApp(tk.Tk):
     def __init__(self) -> None:
         super().__init__()
         self.title("CSC 4800 — EuroSAT Few-Label Classification")
-        self.geometry("820x560")
+        self.geometry("920x580")
         self.results: list[dict] = []
+        self.failure_gallery: list[dict] = []
 
         self._build_ui()
         self._load_split_summary()
@@ -32,7 +34,7 @@ class EuroSATApp(tk.Tk):
     def _build_ui(self) -> None:
         header = ttk.Label(
             self,
-            text="EuroSAT Land-Cover Classification (Week 1–3)",
+            text="EuroSAT Land-Cover Classification (Week 1–4)",
             font=("Helvetica", 16, "bold"),
         )
         header.pack(pady=(12, 4))
@@ -70,6 +72,20 @@ class EuroSATApp(tk.Tk):
             command=self._show_selected_cm,
         )
         self.cm_btn.grid(row=0, column=3, padx=6)
+
+        self.week4_btn = ttk.Button(
+            btn_frame,
+            text="Run Week 4 (Locked Test & Stress Test)",
+            command=self._run_week4_async,
+        )
+        self.week4_btn.grid(row=1, column=0, columnspan=2, pady=(6, 0), padx=6)
+
+        self.gallery_btn = ttk.Button(
+            btn_frame,
+            text="Show 12-Image Failure Gallery",
+            command=self._show_failure_gallery,
+        )
+        self.gallery_btn.grid(row=1, column=2, columnspan=2, pady=(6, 0), padx=6)
 
         columns = ("model", "budget", "n_train", "macro_f1")
         self.tree = ttk.Treeview(self, columns=columns, show="headings", height=12)
@@ -110,6 +126,7 @@ class EuroSATApp(tk.Tk):
         self.logreg_btn.config(state=state)
         self.cnn_btn.config(state=state)
         self.dino_btn.config(state=state)
+        self.week4_btn.config(state=state)
 
     def _run_async(self, experiment_fn) -> None:
         self._set_buttons_state("disabled")
@@ -128,6 +145,47 @@ class EuroSATApp(tk.Tk):
                 self.after(0, self._set_buttons_state, "normal")
 
         threading.Thread(target=worker, daemon=True).start()
+
+    def _run_week4_async(self) -> None:
+        self._set_buttons_state("disabled")
+
+        def worker() -> None:
+            try:
+                new_results, gallery = run_week4_evaluation(
+                    progress_cb=lambda msg: self.after(0, self.status_var.set, msg)
+                )
+                self.failure_gallery = gallery
+                self.after(0, self._append_results, new_results)
+                self.after(0, self.status_var.set, "Week 4 complete.")
+            except Exception as exc:
+                self.after(0, messagebox.showerror, "Error", str(exc))
+                self.after(0, self.status_var.set, "Error.")
+            finally:
+                self.after(0, self._set_buttons_state, "normal")
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _show_failure_gallery(self) -> None:
+        if not self.failure_gallery:
+            messagebox.showinfo(
+                "No Gallery Yet",
+                "Run Week 4 (Locked Test & Stress Test) first to collect 12 misclassified patches.",
+            )
+            return
+
+        fig, axes = plt.subplots(3, 4, figsize=(11, 8))
+        for ax, item in zip(axes.flat, self.failure_gallery):
+            ax.imshow(item["image"])
+            ax.set_title(
+                f"True: {item['true']}\nPred: {item['pred']} ({item['condition']})",
+                fontsize=8,
+            )
+            ax.axis("off")
+        for ax in axes.flat[len(self.failure_gallery) :]:
+            ax.axis("off")
+        fig.suptitle("Week 4: 12-Image Failure Gallery (Locked Test Set)", fontsize=12)
+        plt.tight_layout()
+        plt.show()
 
     def _append_results(self, new_results: list[dict]) -> None:
         for res in new_results:
