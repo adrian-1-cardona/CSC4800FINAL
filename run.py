@@ -4,6 +4,8 @@ Run with:
     python run.py
 """
 
+import json
+import os
 import threading
 import time
 import tkinter as tk
@@ -34,6 +36,7 @@ class EuroSATApp(tk.Tk):
 
         self._build_ui()
         self._load_split_summary()
+        self._load_results()
 
     def _build_ui(self) -> None:
         header = ttk.Label(
@@ -261,7 +264,25 @@ class EuroSATApp(tk.Tk):
         plt.tight_layout()
         plt.show()
 
-    def _append_results(self, new_results: list[dict]) -> None:
+    RESULTS_PATH = os.path.join("results", "past_runs.json")
+
+    def _save_results(self) -> None:
+        os.makedirs(os.path.dirname(self.RESULTS_PATH), exist_ok=True)
+        with open(self.RESULTS_PATH, "w", encoding="utf-8") as f:
+            json.dump(self.results, f, indent=2)
+
+    def _load_results(self) -> None:
+        if not os.path.exists(self.RESULTS_PATH):
+            return
+        try:
+            with open(self.RESULTS_PATH, "r", encoding="utf-8") as f:
+                saved = json.load(f)
+            if isinstance(saved, list):
+                self._append_results(saved, save=False)
+        except Exception:
+            pass
+
+    def _append_results(self, new_results: list[dict], save: bool = True) -> None:
         for res in new_results:
             idx = len(self.results)
             self.results.append(res)
@@ -276,6 +297,8 @@ class EuroSATApp(tk.Tk):
                     f"{res['macro_f1']:.4f}",
                 ),
             )
+        if save and new_results:
+            self._save_results()
 
     def _show_selected_cm(self) -> None:
         selected = self.tree.selection()
