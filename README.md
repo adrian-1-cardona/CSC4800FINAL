@@ -3,5 +3,5 @@ CSC 4800 Final Project
 Professor Hissam
 
 ```bash
-python run.py
+.venv/bin/python run.py
 ```
