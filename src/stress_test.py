@@ -53,6 +53,7 @@ def run_week4_evaluation(
     cnn_epochs: int = 12,
     batch_size: int = 64,
     progress_cb=None,
+    pct_cb=None,
 ) -> tuple[list[dict], list[dict]]:
     """Evaluate LogReg, SmallCNN, and DINOv2 on the locked test set under degradations.
 
@@ -76,12 +77,16 @@ def run_week4_evaluation(
     # 1. Logistic Regression (RGB Histograms)
     if progress_cb:
         progress_cb("Week 4: Training LogReg on full train set...")
+    if pct_cb:
+        pct_cb(0.02)
     train_x_lr = np.stack([extract_rgb_histogram(raw_dataset[i][0]) for i in train_idx])
     scaler_lr = StandardScaler()
     clf_lr = LogisticRegression(max_iter=1000, random_state=seed)
     clf_lr.fit(scaler_lr.fit_transform(train_x_lr), train_y)
+    if pct_cb:
+        pct_cb(0.12)
 
-    for cond in conditions:
+    for i, cond in enumerate(conditions):
         if progress_cb:
             progress_cb(f"Week 4: Testing LogReg ({cond})...")
         test_x_lr = np.stack(
@@ -98,6 +103,8 @@ def run_week4_evaluation(
                 "classes": classes,
             }
         )
+        if pct_cb:
+            pct_cb(0.12 + 0.10 * (i + 1) / len(conditions))
 
     # 2. SmallCNN (Scratch)
     device = get_device()
@@ -118,16 +125,18 @@ def run_week4_evaluation(
     )
     opt = torch.optim.Adam(cnn_model.parameters(), lr=1e-3)
     loss_fn = torch.nn.CrossEntropyLoss()
-    for _ in range(cnn_epochs):
+    for epoch in range(cnn_epochs):
         cnn_model.train()
         for imgs, lbls in cnn_loader:
             imgs, lbls = imgs.to(device), lbls.to(device)
             opt.zero_grad()
             loss_fn(cnn_model(imgs), lbls).backward()
             opt.step()
+        if pct_cb:
+            pct_cb(0.22 + 0.25 * (epoch + 1) / cnn_epochs)
 
     cnn_model.eval()
-    for cond in conditions:
+    for i, cond in enumerate(conditions):
         if progress_cb:
             progress_cb(f"Week 4: Testing SmallCNN ({cond})...")
         test_loader = DataLoader(
@@ -150,6 +159,8 @@ def run_week4_evaluation(
                 "classes": classes,
             }
         )
+        if pct_cb:
+            pct_cb(0.47 + 0.10 * (i + 1) / len(conditions))
 
     # 3. DINOv2 (Linear Probe)
     if progress_cb:
@@ -166,6 +177,8 @@ def run_week4_evaluation(
 
     if progress_cb:
         progress_cb("Week 4: Extracting DINOv2 train embeddings...")
+    if pct_cb:
+        pct_cb(0.60)
     train_dino_loader = DataLoader(
         Subset(load_eurosat(transform=dino_tf), train_idx),
         batch_size=batch_size,
@@ -180,8 +193,10 @@ def run_week4_evaluation(
     scaler_dino = StandardScaler()
     clf_dino = LogisticRegression(max_iter=1000, random_state=seed)
     clf_dino.fit(scaler_dino.fit_transform(train_x_dino), train_y)
+    if pct_cb:
+        pct_cb(0.78)
 
-    for cond in conditions:
+    for i, cond in enumerate(conditions):
         if progress_cb:
             progress_cb(f"Week 4: Testing DINOv2 ({cond})...")
         test_loader = DataLoader(
@@ -204,6 +219,8 @@ def run_week4_evaluation(
                 "classes": classes,
             }
         )
+        if pct_cb:
+            pct_cb(0.78 + 0.22 * (i + 1) / len(conditions))
 
         # Collect up to 12 misclassified patches for the failure gallery
         if len(failure_gallery) < 12:

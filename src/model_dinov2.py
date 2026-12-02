@@ -48,6 +48,7 @@ def run_dinov2_experiment(
     batch_size: int = 64,
     budgets: list[int | None] = LABEL_BUDGETS,
     progress_cb=None,
+    pct_cb=None,
 ) -> list[dict]:
     """Extract DINOv2 embeddings once and evaluate linear probes across budgets."""
     splits = load_splits()
@@ -56,6 +57,8 @@ def run_dinov2_experiment(
 
     if progress_cb:
         progress_cb(f"Loading pretrained DINOv2 (vits14) on {device}...")
+    if pct_cb:
+        pct_cb(0.05)
 
     backbone = torch.hub.load("facebookresearch/dinov2", "dinov2_vits14")
     backbone.to(device)
@@ -74,17 +77,23 @@ def run_dinov2_experiment(
 
     if progress_cb:
         progress_cb("Extracting DINOv2 embeddings for validation set...")
+    if pct_cb:
+        pct_cb(0.15)
     val_x, val_y = extract_embeddings(backbone, dataset, val_idx, batch_size, device)
 
     if progress_cb:
         progress_cb("Extracting DINOv2 embeddings for training set...")
+    if pct_cb:
+        pct_cb(0.35)
     train_x_all, train_y_all = extract_embeddings(
         backbone, dataset, train_idx_all, batch_size, device
     )
+    if pct_cb:
+        pct_cb(0.85)
     train_pos = {idx: pos for pos, idx in enumerate(train_idx_all)}
 
     results = []
-    for budget in budgets:
+    for idx, budget in enumerate(budgets):
         label_name = "All" if budget is None else f"{budget}/class"
         if progress_cb:
             progress_cb(f"Training DINOv2 linear probe ({label_name})...")
@@ -117,6 +126,8 @@ def run_dinov2_experiment(
                 "classes": classes,
             }
         )
+        if pct_cb:
+            pct_cb(0.85 + 0.15 * (idx + 1) / len(budgets))
 
     return results
 

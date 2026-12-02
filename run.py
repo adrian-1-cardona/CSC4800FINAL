@@ -5,6 +5,7 @@ Run with:
 """
 
 import threading
+import time
 import tkinter as tk
 from tkinter import messagebox, ttk
 
@@ -27,6 +28,9 @@ class EuroSATApp(tk.Tk):
         self.geometry("920x580")
         self.results: list[dict] = []
         self.failure_gallery: list[dict] = []
+        self._task_start_time: float | None = None
+        self._current_pct: float = 0.0
+        self._running_task: bool = False
 
         self._build_ui()
         self._load_split_summary()
@@ -100,6 +104,18 @@ class EuroSATApp(tk.Tk):
         self.tree.column("macro_f1", width=140, anchor="center")
         self.tree.pack(fill="both", expand=True, padx=16, pady=10)
 
+        progress_frame = ttk.Frame(self)
+        progress_frame.pack(fill="x", padx=16, pady=(0, 6))
+
+        self.progress_bar = ttk.Progressbar(
+            progress_frame, orient="horizontal", mode="determinate", maximum=100
+        )
+        self.progress_bar.pack(side="left", fill="x", expand=True, padx=(0, 10))
+
+        self.eta_var = tk.StringVar(value="")
+        eta_label = ttk.Label(progress_frame, textvariable=self.eta_var, width=28, anchor="e")
+        eta_label.pack(side="right")
+
         self.status_var = tk.StringVar(value="Ready.")
         status_bar = ttk.Label(
             self, textvariable=self.status_var, relief="sunken", anchor="w"
@@ -128,39 +144,97 @@ class EuroSATApp(tk.Tk):
         self.dino_btn.config(state=state)
         self.week4_btn.config(state=state)
 
+    @staticmethod
+    def _format_duration(seconds: float) -> str:
+        secs = max(0, int(round(seconds)))
+        mins, secs = divmod(secs, 60)
+        hours, mins = divmod(mins, 60)
+        if hours:
+            return f"{hours}:{mins:02d}:{secs:02d}"
+        return f"{mins}:{secs:02d}"
+
+    def _start_progress(self) -> None:
+        self._task_start_time = time.monotonic()
+        self._current_pct = 0.0
+        self._running_task = True
+        self.progress_bar["value"] = 0
+        self.eta_var.set("Elapsed: 0:00 | ETA: estimating...")
+        self.after(500, self._tick_timer)
+
+    def _update_progress(self, pct: float) -> None:
+        self._current_pct = max(0.0, min(1.0, float(pct)))
+        self.progress_bar["value"] = self._current_pct * 100.0
+        self._refresh_eta()
+
+    def _refresh_eta(self) -> None:
+        if not self._running_task or self._task_start_time is None:
+            return
+        elapsed = time.monotonic() - self._task_start_time
+        elapsed_str = self._format_duration(elapsed)
+        if self._current_pct > 0.02:
+            eta = elapsed * (1.0 - self._current_pct) / self._current_pct
+            self.eta_var.set(f"Elapsed: {elapsed_str} | ETA: ~{self._format_duration(eta)}")
+        else:
+            self.eta_var.set(f"Elapsed: {elapsed_str} | ETA: estimating...")
+
+    def _tick_timer(self) -> None:
+        if self._running_task:
+            self._refresh_eta()
+            self.after(500, self._tick_timer)
+
+    def _finish_progress(self, success: bool) -> None:
+        self._running_task = False
+        if success and self._task_start_time is not None:
+            elapsed_str = self._format_duration(time.monotonic() - self._task_start_time)
+            self.progress_bar["value"] = 100.0
+            self.eta_var.set(f"Completed in {elapsed_str}")
+        else:
+            self.progress_bar["value"] = 0.0
+            self.eta_var.set("")
+
     def _run_async(self, experiment_fn) -> None:
         self._set_buttons_state("disabled")
+        self._start_progress()
 
         def worker() -> None:
+            success = False
             try:
                 new_results = experiment_fn(
-                    progress_cb=lambda msg: self.after(0, self.status_var.set, msg)
+                    progress_cb=lambda msg: self.after(0, self.status_var.set, msg),
+                    pct_cb=lambda p: self.after(0, self._update_progress, p),
                 )
                 self.after(0, self._append_results, new_results)
                 self.after(0, self.status_var.set, "Done.")
+                success = True
             except Exception as exc:
                 self.after(0, messagebox.showerror, "Error", str(exc))
                 self.after(0, self.status_var.set, "Error.")
             finally:
+                self.after(0, self._finish_progress, success)
                 self.after(0, self._set_buttons_state, "normal")
 
         threading.Thread(target=worker, daemon=True).start()
 
     def _run_week4_async(self) -> None:
         self._set_buttons_state("disabled")
+        self._start_progress()
 
         def worker() -> None:
+            success = False
             try:
                 new_results, gallery = run_week4_evaluation(
-                    progress_cb=lambda msg: self.after(0, self.status_var.set, msg)
+                    progress_cb=lambda msg: self.after(0, self.status_var.set, msg),
+                    pct_cb=lambda p: self.after(0, self._update_progress, p),
                 )
                 self.failure_gallery = gallery
                 self.after(0, self._append_results, new_results)
                 self.after(0, self.status_var.set, "Week 4 complete.")
+                success = True
             except Exception as exc:
                 self.after(0, messagebox.showerror, "Error", str(exc))
                 self.after(0, self.status_var.set, "Error.")
             finally:
+                self.after(0, self._finish_progress, success)
                 self.after(0, self._set_buttons_state, "normal")
 
         threading.Thread(target=worker, daemon=True).start()

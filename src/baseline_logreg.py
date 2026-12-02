@@ -33,6 +33,7 @@ def run_logreg_experiment(
     bins: int = 16,
     budgets: list[int | None] = LABEL_BUDGETS,
     progress_cb=None,
+    pct_cb=None,
 ) -> list[dict]:
     """Train and evaluate Logistic Regression across label budgets on val set."""
     splits = load_splits()
@@ -42,6 +43,8 @@ def run_logreg_experiment(
 
     if progress_cb:
         progress_cb("Extracting RGB histograms for train/val images...")
+    if pct_cb:
+        pct_cb(0.05)
 
     train_idx_all = splits["train_indices"]
     val_idx = splits["val_indices"]
@@ -49,13 +52,17 @@ def run_logreg_experiment(
     # Precompute features once for speed
     val_x = np.stack([extract_rgb_histogram(dataset[i][0], bins) for i in val_idx])
     val_y = np.array([targets[i] for i in val_idx])
+    if pct_cb:
+        pct_cb(0.30)
 
     train_features = {
         i: extract_rgb_histogram(dataset[i][0], bins) for i in train_idx_all
     }
+    if pct_cb:
+        pct_cb(0.65)
 
     results = []
-    for budget in budgets:
+    for idx, budget in enumerate(budgets):
         label_name = "All" if budget is None else f"{budget}/class"
         if progress_cb:
             progress_cb(f"Training Logistic Regression ({label_name})...")
@@ -87,6 +94,8 @@ def run_logreg_experiment(
                 "classes": classes,
             }
         )
+        if pct_cb:
+            pct_cb(0.65 + 0.35 * (idx + 1) / len(budgets))
 
     return results
 

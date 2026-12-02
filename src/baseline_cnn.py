@@ -92,6 +92,7 @@ def run_cnn_experiment(
     batch_size: int = 64,
     budgets: list[int | None] = LABEL_BUDGETS,
     progress_cb=None,
+    pct_cb=None,
 ) -> list[dict]:
     """Train and evaluate SmallCNN across label budgets on the validation set."""
     splits = load_splits()
@@ -114,7 +115,9 @@ def run_cnn_experiment(
     )
 
     results = []
-    for budget in budgets:
+    for idx, budget in enumerate(budgets):
+        if pct_cb:
+            pct_cb(idx / len(budgets))
         label_name = "All" if budget is None else f"{budget}/class"
         if progress_cb:
             progress_cb(f"Training SmallCNN ({label_name}) on {device}...")
@@ -142,6 +145,8 @@ def run_cnn_experiment(
                 "classes": classes,
             }
         )
+        if pct_cb:
+            pct_cb((idx + 1) / len(budgets))
 
     return results
 
